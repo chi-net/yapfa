@@ -28,7 +28,7 @@ func (h *Handler) Stat(ctx context.Context, req *connect.Request[v1.StatRequest]
 	}), nil
 }
 
-func (h *Handler) Usage(ctx context.Context) (*connect.Response[v1.UsageInfo], error) {
+func (h *Handler) Usage(ctx context.Context, req *connect.Request[v1.UsageRequest]) (*connect.Response[v1.UsageInfo], error) {
 	var stat unix.Statfs_t
 
 	if err := unix.Statfs(h.base, &stat); err != nil {
