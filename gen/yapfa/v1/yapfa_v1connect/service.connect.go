@@ -49,6 +49,8 @@ const (
 	YAPFACopyProcedure = "/yapfa.v1.YAPFA/Copy"
 	// YAPFAMkdirProcedure is the fully-qualified name of the YAPFA's Mkdir RPC.
 	YAPFAMkdirProcedure = "/yapfa.v1.YAPFA/Mkdir"
+	// YAPFAUsageProcedure is the fully-qualified name of the YAPFA's Usage RPC.
+	YAPFAUsageProcedure = "/yapfa.v1.YAPFA/Usage"
 )
 
 // YAPFAClient is a client for the yapfa.v1.YAPFA service.
@@ -61,6 +63,7 @@ type YAPFAClient interface {
 	Move(context.Context, *connect.Request[v1.MoveRequest]) (*connect.Response[v1.MoveResponse], error)
 	Copy(context.Context, *connect.Request[v1.CopyRequest]) (*connect.Response[v1.CopyResponse], error)
 	Mkdir(context.Context, *connect.Request[v1.MkdirRequest]) (*connect.Response[v1.MkdirResponse], error)
+	Usage(context.Context, *connect.Request[v1.UsageRequest]) (*connect.Response[v1.UsageInfo], error)
 }
 
 // NewYAPFAClient constructs a client for the yapfa.v1.YAPFA service. By default, it uses the
@@ -122,6 +125,12 @@ func NewYAPFAClient(httpClient connect.HTTPClient, baseURL string, opts ...conne
 			connect.WithSchema(yAPFAMethods.ByName("Mkdir")),
 			connect.WithClientOptions(opts...),
 		),
+		usage: connect.NewClient[v1.UsageRequest, v1.UsageInfo](
+			httpClient,
+			baseURL+YAPFAUsageProcedure,
+			connect.WithSchema(yAPFAMethods.ByName("Usage")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -135,6 +144,7 @@ type yAPFAClient struct {
 	move     *connect.Client[v1.MoveRequest, v1.MoveResponse]
 	copy     *connect.Client[v1.CopyRequest, v1.CopyResponse]
 	mkdir    *connect.Client[v1.MkdirRequest, v1.MkdirResponse]
+	usage    *connect.Client[v1.UsageRequest, v1.UsageInfo]
 }
 
 // List calls yapfa.v1.YAPFA.List.
@@ -177,6 +187,11 @@ func (c *yAPFAClient) Mkdir(ctx context.Context, req *connect.Request[v1.MkdirRe
 	return c.mkdir.CallUnary(ctx, req)
 }
 
+// Usage calls yapfa.v1.YAPFA.Usage.
+func (c *yAPFAClient) Usage(ctx context.Context, req *connect.Request[v1.UsageRequest]) (*connect.Response[v1.UsageInfo], error) {
+	return c.usage.CallUnary(ctx, req)
+}
+
 // YAPFAHandler is an implementation of the yapfa.v1.YAPFA service.
 type YAPFAHandler interface {
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
@@ -187,6 +202,7 @@ type YAPFAHandler interface {
 	Move(context.Context, *connect.Request[v1.MoveRequest]) (*connect.Response[v1.MoveResponse], error)
 	Copy(context.Context, *connect.Request[v1.CopyRequest]) (*connect.Response[v1.CopyResponse], error)
 	Mkdir(context.Context, *connect.Request[v1.MkdirRequest]) (*connect.Response[v1.MkdirResponse], error)
+	Usage(context.Context, *connect.Request[v1.UsageRequest]) (*connect.Response[v1.UsageInfo], error)
 }
 
 // NewYAPFAHandler builds an HTTP handler from the service implementation. It returns the path on
@@ -244,6 +260,12 @@ func NewYAPFAHandler(svc YAPFAHandler, opts ...connect.HandlerOption) (string, h
 		connect.WithSchema(yAPFAMethods.ByName("Mkdir")),
 		connect.WithHandlerOptions(opts...),
 	)
+	yAPFAUsageHandler := connect.NewUnaryHandler(
+		YAPFAUsageProcedure,
+		svc.Usage,
+		connect.WithSchema(yAPFAMethods.ByName("Usage")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/yapfa.v1.YAPFA/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case YAPFAListProcedure:
@@ -262,6 +284,8 @@ func NewYAPFAHandler(svc YAPFAHandler, opts ...connect.HandlerOption) (string, h
 			yAPFACopyHandler.ServeHTTP(w, r)
 		case YAPFAMkdirProcedure:
 			yAPFAMkdirHandler.ServeHTTP(w, r)
+		case YAPFAUsageProcedure:
+			yAPFAUsageHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -301,4 +325,8 @@ func (UnimplementedYAPFAHandler) Copy(context.Context, *connect.Request[v1.CopyR
 
 func (UnimplementedYAPFAHandler) Mkdir(context.Context, *connect.Request[v1.MkdirRequest]) (*connect.Response[v1.MkdirResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("yapfa.v1.YAPFA.Mkdir is not implemented"))
+}
+
+func (UnimplementedYAPFAHandler) Usage(context.Context, *connect.Request[v1.UsageRequest]) (*connect.Response[v1.UsageInfo], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("yapfa.v1.YAPFA.Usage is not implemented"))
 }

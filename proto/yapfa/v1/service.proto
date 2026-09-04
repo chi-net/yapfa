@@ -19,4 +19,5 @@ service YAPFA {
   rpc Move(MoveRequest)                        returns (MoveResponse);
   rpc Copy(CopyRequest)                        returns (CopyResponse);
   rpc Mkdir(MkdirRequest)                      returns (MkdirResponse);
+  rpc Usage(UsageRequest)                      returns(UsageInfo);
 }

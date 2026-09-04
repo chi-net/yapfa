@@ -26,6 +26,15 @@ func (c *Conn) Stat(ctx context.Context, path string) (*v1.FileInfo, error) {
 	return resp.Msg.File, nil
 }
 
+// Usage 获取总的文件使用数据(大小为KB)
+func (c *Conn) Usage(ctx context.Context) (*v1.UsageInfo, error) {
+	resp, err := c.cli.Usage(ctx, connect.NewRequest(&v1.UsageRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, err
+}
+
 // Download 下载指定路径的文件，offset 为断点续传起始字节（0 表示从头），返回 io.ReadCloser
 func (c *Conn) Download(ctx context.Context, path string, offset int64) (io.ReadCloser, error) {
 	stream, err := c.cli.Download(ctx, connect.NewRequest(&v1.DownloadRequest{

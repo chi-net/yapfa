@@ -12,3 +12,9 @@ message FileInfo {
   string permissions = 5;
   int64  modified_at = 6;
 }
+
+message UsageInfo {
+  uint64 size = 1;
+}
+
+message UsageRequest {}
