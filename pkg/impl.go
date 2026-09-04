@@ -26,7 +26,7 @@ func (c *Conn) Stat(ctx context.Context, path string) (*v1.FileInfo, error) {
 	return resp.Msg.File, nil
 }
 
-// Usage 获取总的文件使用数据(大小为KB)
+// Usage 获取总的文件使用数据(大小为Byte)
 func (c *Conn) Usage(ctx context.Context) (*v1.UsageInfo, error) {
 	resp, err := c.cli.Usage(ctx, connect.NewRequest(&v1.UsageRequest{}))
 	if err != nil {
