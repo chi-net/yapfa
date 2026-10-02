@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"log"
 	"os"
 	"os/signal"
 	"syscall"
@@ -12,10 +14,22 @@ import (
 
 // Pod file agent is used for get file info, list, upload or download files.
 func main() {
+	if err := run(); err != nil {
+		log.Print(err)
+		os.Exit(1)
+	}
+}
+
+func run() (err error) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	h := handler.New("/data")
+	h, err := handler.New("/data")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		err = errors.Join(err, h.Close())
+	}()
 	client := service.NewClient(h.Instance())
-	client.Start(ctx)
-	<-ctx.Done()
+	return client.Start(ctx)
 }

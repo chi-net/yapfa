@@ -4,20 +4,15 @@ import (
 	"context"
 	"io/fs"
 	"os"
-	"path/filepath"
+	"syscall"
 
 	"connectrpc.com/connect"
 	v1 "github.com/chi-net/yapfa/gen/yapfa/v1"
-	"golang.org/x/sys/unix"
 )
 
 func (h *Handler) Stat(ctx context.Context, req *connect.Request[v1.StatRequest]) (*connect.Response[v1.StatResponse], error) {
-	target, err := h.safePath(req.Msg.Path)
-	if err != nil {
-		return nil, err
-	}
-
-	info, err := os.Stat(target)
+	target := relativePath(req.Msg.Path)
+	info, err := h.root.Stat(target)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, connect.NewError(connect.CodeNotFound, err)
@@ -36,15 +31,16 @@ func (h *Handler) Usage(ctx context.Context, req *connect.Request[v1.UsageReques
 	// 避免 hard link 指向同一个 inode 时重复统计。
 	seen := make(map[[2]uint64]struct{})
 
-	err := filepath.WalkDir(h.base, func(path string, d fs.DirEntry, walkErr error) error {
+	err := fs.WalkDir(h.root.FS(), ".", func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
 
-		var stat unix.Stat_t
-		if err := unix.Lstat(path, &stat); err != nil {
+		info, err := h.root.Lstat(path)
+		if err != nil {
 			return err
 		}
+		stat := info.Sys().(*syscall.Stat_t)
 
 		// st_blocks 的单位固定是 512 bytes，
 		// 这里统计的是实际磁盘占用，而不是文件逻辑大小。

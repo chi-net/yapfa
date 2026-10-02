@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"io/fs"
-	"os"
 	"path/filepath"
 
 	"connectrpc.com/connect"
@@ -11,19 +10,15 @@ import (
 )
 
 func (h *Handler) List(ctx context.Context, req *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error) {
-	target, err := h.safePath(req.Msg.Path)
-	if err != nil {
-		return nil, err
-	}
-
-	entries, err := os.ReadDir(target)
+	target := relativePath(req.Msg.Path)
+	entries, err := fs.ReadDir(h.root.FS(), target)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}
 
 	files := make([]*v1.FileInfo, 0, len(entries))
 	for _, entry := range entries {
-		info, err := entry.Info()
+		info, err := h.root.Lstat(target + "/" + entry.Name())
 		if err != nil {
 			continue
 		}

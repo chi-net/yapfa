@@ -1,17 +1,12 @@
 package handler
 
-import (
-	"path/filepath"
-	"strings"
+import "strings"
 
-	"connectrpc.com/connect"
-)
-
-// safePath 将用户传入的相对路径拼到 base 下，并防止路径穿越
-func (h *Handler) safePath(rel string) (string, error) {
-	joined := filepath.Join(h.base, filepath.Clean("/"+rel))
-	if !strings.HasPrefix(joined, filepath.Clean(h.base)) {
-		return "", connect.NewError(connect.CodeInvalidArgument, nil)
+// relativePath 保留虚拟根路径（/），不清理 .. 或符号链接；边界由 os.Root 在操作时保证。
+func relativePath(path string) string {
+	path = strings.TrimLeft(path, "/")
+	if path == "" {
+		return "."
 	}
-	return joined, nil
+	return path
 }

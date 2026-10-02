@@ -1,15 +1,25 @@
 package handler
 
-import "github.com/chi-net/yapfa/gen/yapfa/v1/yapfa_v1connect"
+import (
+	"os"
+
+	"github.com/chi-net/yapfa/gen/yapfa/v1/yapfa_v1connect"
+)
 
 type Handler struct {
-	base string
+	root *os.Root
 }
 
-func New(base string) *Handler {
-	return &Handler{
-		base: base,
+func New(base string) (*Handler, error) {
+	root, err := os.OpenRoot(base)
+	if err != nil {
+		return nil, err
 	}
+	return &Handler{root: root}, nil
+}
+
+func (h *Handler) Close() error {
+	return h.root.Close()
 }
 
 func (h *Handler) Instance() yapfa_v1connect.YAPFAHandler {

@@ -1,4 +1,5 @@
 FROM golang:alpine AS dist
+ENV GOTOOLCHAIN=go1.26.6
 WORKDIR /build
 COPY . .
 # 增加 CGO_ENABLED=0 确保静态编译，去除 /build/build 这种绕圈子的相对路径

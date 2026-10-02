@@ -15,12 +15,8 @@ import (
 const defaultChunkSize = 32 * 1024
 
 func (h *Handler) Download(ctx context.Context, req *connect.Request[v1.DownloadRequest], stream *connect.ServerStream[v1.DownloadResponse]) error {
-	target, err := h.safePath(req.Msg.Path)
-	if err != nil {
-		return err
-	}
-
-	f, err := os.Open(target)
+	target := relativePath(req.Msg.Path)
+	f, err := h.root.Open(target)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return connect.NewError(connect.CodeNotFound, err)
@@ -106,23 +102,25 @@ func (h *Handler) Upload(ctx context.Context, stream *connect.ClientStream[v1.Up
 		return nil, connect.NewError(connect.CodeInvalidArgument, nil)
 	}
 
-	target, err := h.safePath(meta.Path)
-	if err != nil {
-		return nil, err
+	target := relativePath(meta.Path)
+	// 保留父路径组件，让 os.Root 在操作时解析符号链接与 ..。
+	parent, _ := filepath.Split(target)
+	if parent == "" {
+		parent = "."
 	}
-
-	if !meta.Overwrite {
-		if _, err := os.Stat(target); err == nil {
-			return nil, connect.NewError(connect.CodeAlreadyExists, nil)
-		}
-	}
-
-	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+	if err := h.root.MkdirAll(parent, 0755); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	f, err := os.Create(target)
+	flags := os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	if !meta.Overwrite {
+		flags |= os.O_EXCL
+	}
+	f, err := h.root.OpenFile(target, flags, 0666)
 	if err != nil {
+		if os.IsExist(err) {
+			return nil, connect.NewError(connect.CodeAlreadyExists, err)
+		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	defer f.Close()

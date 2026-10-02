@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"io"
+	"io/fs"
 	"os"
 
 	"connectrpc.com/connect"
@@ -10,15 +11,13 @@ import (
 )
 
 func (h *Handler) Delete(ctx context.Context, req *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error) {
-	target, err := h.safePath(req.Msg.Path)
-	if err != nil {
-		return nil, err
-	}
+	target := relativePath(req.Msg.Path)
+	var err error
 
 	if req.Msg.Recursive {
-		err = os.RemoveAll(target)
+		err = h.root.RemoveAll(target)
 	} else {
-		err = os.Remove(target)
+		err = h.root.Remove(target)
 	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -28,22 +27,16 @@ func (h *Handler) Delete(ctx context.Context, req *connect.Request[v1.DeleteRequ
 }
 
 func (h *Handler) Move(ctx context.Context, req *connect.Request[v1.MoveRequest]) (*connect.Response[v1.MoveResponse], error) {
-	from, err := h.safePath(req.Msg.From)
-	if err != nil {
-		return nil, err
-	}
-	to, err := h.safePath(req.Msg.To)
-	if err != nil {
-		return nil, err
-	}
+	from := relativePath(req.Msg.From)
+	to := relativePath(req.Msg.To)
 
 	if !req.Msg.Overwrite {
-		if _, err := os.Stat(to); err == nil {
+		if _, err := h.root.Stat(to); err == nil {
 			return nil, connect.NewError(connect.CodeAlreadyExists, nil)
 		}
 	}
 
-	if err := os.Rename(from, to); err != nil {
+	if err := h.root.Rename(from, to); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
@@ -51,16 +44,10 @@ func (h *Handler) Move(ctx context.Context, req *connect.Request[v1.MoveRequest]
 }
 
 func (h *Handler) Copy(ctx context.Context, req *connect.Request[v1.CopyRequest]) (*connect.Response[v1.CopyResponse], error) {
-	from, err := h.safePath(req.Msg.From)
-	if err != nil {
-		return nil, err
-	}
-	to, err := h.safePath(req.Msg.To)
-	if err != nil {
-		return nil, err
-	}
+	from := relativePath(req.Msg.From)
+	to := relativePath(req.Msg.To)
 
-	if err := copyPath(from, to, req.Msg.Recursive, req.Msg.Overwrite); err != nil {
+	if err := h.copyPath(from, to, req.Msg.Recursive, req.Msg.Overwrite); err != nil {
 		return nil, err
 	}
 
@@ -68,15 +55,13 @@ func (h *Handler) Copy(ctx context.Context, req *connect.Request[v1.CopyRequest]
 }
 
 func (h *Handler) Mkdir(ctx context.Context, req *connect.Request[v1.MkdirRequest]) (*connect.Response[v1.MkdirResponse], error) {
-	target, err := h.safePath(req.Msg.Path)
-	if err != nil {
-		return nil, err
-	}
+	target := relativePath(req.Msg.Path)
+	var err error
 
 	if req.Msg.Parents {
-		err = os.MkdirAll(target, 0755)
+		err = h.root.MkdirAll(target, 0755)
 	} else {
-		err = os.Mkdir(target, 0755)
+		err = h.root.Mkdir(target, 0755)
 	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -86,8 +71,8 @@ func (h *Handler) Mkdir(ctx context.Context, req *connect.Request[v1.MkdirReques
 }
 
 // copyPath 递归复制文件或目录
-func copyPath(from, to string, recursive, overwrite bool) error {
-	info, err := os.Stat(from)
+func (h *Handler) copyPath(from, to string, recursive, overwrite bool) error {
+	info, err := h.root.Stat(from)
 	if err != nil {
 		return connect.NewError(connect.CodeNotFound, err)
 	}
@@ -96,26 +81,27 @@ func copyPath(from, to string, recursive, overwrite bool) error {
 		if !recursive {
 			return connect.NewError(connect.CodeInvalidArgument, nil)
 		}
-		return copyDir(from, to, overwrite)
+		return h.copyDir(from, to, overwrite)
 	}
-	return copyFile(from, to, overwrite)
+	return h.copyFile(from, to, overwrite)
 }
 
-func copyFile(from, to string, overwrite bool) error {
-	if !overwrite {
-		if _, err := os.Stat(to); err == nil {
-			return connect.NewError(connect.CodeAlreadyExists, nil)
-		}
-	}
-
-	src, err := os.Open(from)
+func (h *Handler) copyFile(from, to string, overwrite bool) error {
+	src, err := h.root.Open(from)
 	if err != nil {
 		return connect.NewError(connect.CodeInternal, err)
 	}
 	defer src.Close()
 
-	dst, err := os.Create(to)
+	flags := os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	if !overwrite {
+		flags |= os.O_EXCL
+	}
+	dst, err := h.root.OpenFile(to, flags, 0666)
 	if err != nil {
+		if os.IsExist(err) {
+			return connect.NewError(connect.CodeAlreadyExists, err)
+		}
 		return connect.NewError(connect.CodeInternal, err)
 	}
 	defer dst.Close()
@@ -126,12 +112,12 @@ func copyFile(from, to string, overwrite bool) error {
 	return nil
 }
 
-func copyDir(from, to string, overwrite bool) error {
-	if err := os.MkdirAll(to, 0755); err != nil {
+func (h *Handler) copyDir(from, to string, overwrite bool) error {
+	if err := h.root.MkdirAll(to, 0755); err != nil {
 		return connect.NewError(connect.CodeInternal, err)
 	}
 
-	entries, err := os.ReadDir(from)
+	entries, err := fs.ReadDir(h.root.FS(), from)
 	if err != nil {
 		return connect.NewError(connect.CodeInternal, err)
 	}
@@ -139,7 +125,7 @@ func copyDir(from, to string, overwrite bool) error {
 	for _, entry := range entries {
 		srcPath := from + "/" + entry.Name()
 		dstPath := to + "/" + entry.Name()
-		if err := copyPath(srcPath, dstPath, true, overwrite); err != nil {
+		if err := h.copyPath(srcPath, dstPath, true, overwrite); err != nil {
 			return err
 		}
 	}
