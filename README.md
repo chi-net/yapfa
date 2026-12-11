@@ -2,11 +2,17 @@
 
 ## 项目描述
 
-这是一个简单的file agent，启动后会监听8080端口并向外提供一个基于`HTTP1.1`的`protobuf gRPC connect`服务，它可以做到：
+这是一个简单的file agent，提供基于 `HTTP/1.1` / `h2c` 的 `protobuf gRPC connect` 服务（默认监听 `:8080`，也支持 Unix Domain Socket 不占用任何容器端口），它可以做到：
 1. 获取 指定根目录 及其子目录的所有数据信息
 2. 接受上传数据至 指定根目录 及其子目录
 3. 下载 指定根目录 及其子目录的文件
 4. 移动，复制或删除 指定根目录 里面的文件夹或文件
+
+### 监听模式与 UDS 桥接
+
+- 默认直接启动 `./yapfa` 监听 `tcp://:8080`（保持向后兼容）。
+- 可通过 `--listen` 或环境变量 `YAPFA_LISTEN` 指定监听地址，例如 `YAPFA_LISTEN=unix:///tmp/yapfa.sock`（权限 `0600`，退出自动清理，**不占用 Pod 内任何 TCP/UDP 端口**）。
+- 使用 UDS 模式时，宿主机/控制面可通过 `pods/exec` 执行 `./yapfa dial /tmp/yapfa.sock` 将 `stdin/stdout` 桥接到 Unix Socket。
 
 **特别注意：没有鉴权！这个项目最适合使用的方法是作为主pod的辅助pod使用！！！**
 
